@@ -13,7 +13,11 @@
  */
 
 window.__ModuleLoader__.load({
-  id: 'dsh-updater',
+  /* Must equal the package name: the module loader keys factories by the boot
+     graph's entry id, which is the package name derived from package.json. A
+     short id here registers under a name no graph row owns and the bundle is
+     reported as "duplicate factory registration" / "could not load". */
+  id: '@dyapple/dsh-updater',
   factory(require) {
     const React = require('react')
     const h = React.createElement

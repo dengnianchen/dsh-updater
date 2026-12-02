@@ -1,0 +1,89 @@
+# DSH 更新 · @dyapple/dsh-updater
+
+在「设置 → 通用」的版本号下面多一个**检查更新**入口：打开设置面板时自动查询 npm 上的最新版本，有新版就给一个更新按钮，点它在一个新会话里通过 `dsh-upgrade` 技能完成升级。
+
+> A DeepSeek Harness plugin that adds a **check for updates** row under the version line in Settings → General. It reports state only; the upgrade runs in a new session through the `dsh-upgrade` skill.
+
+## 为什么是「插件 + 技能」而不是纯脚本
+
+升级会改动安装目录里的文件，而版本一变，这几件事都可能跟着变：
+
+- npm 的安装布局（全局安装是嵌套 `dsh/node_modules/...`，本地安装是扁平提升）
+- 本地补丁要改哪个文件、锚点长什么样
+- 已经装的插件还能不能兼容这个版本
+- 会话创建 API 本身（0.2.1 和 0.2.2 就完全不同）
+
+写死的脚本在第一次版本变化时就会失效，而且是**静默失效**——它会按旧假设去改新文件。所以插件只负责**检测和入口**，真正的升级交给 `dsh-upgrade` 技能：Agent 会先跑预检，看清楚这台机器上到底是什么情况，再动手。
+
+## 安装
+
+DSH 插件页 → **添加插件**，填入：
+
+```
+github:dengnianchen/dsh-updater#v0.1.0
+```
+
+或者让 Agent 用 `plugin_manager`：
+
+```text
+plugin_manager action=install_bundle target=github:dengnianchen/dsh-updater#v0.1.0
+```
+
+装完刷新页面（F5）。插件页在「设置 → 通用」最底部、当前版本号的下方。
+
+## 用法
+
+1. 打开「设置 → 通用」，滚到最底部
+2. 面板会自动检查一次版本（结果缓存 10 分钟）
+3. 选通道：**正式版 (rc)** 或 **预发布 (alpha)**，下拉框里会直接显示各通道的版本号
+4. 有新版时「更新」可用，点它
+
+点更新后会有两种结果：
+
+- **自动开好了会话**——新会话已经带着升级指令开始跑，标题形如 `DeepSeek Harness 升级 rc 0.2.2-rc.5 · 12-02 08:53`。切过去看它的预检结论。
+- **没能自动开**——面板会显示一段提示词和「复制」按钮。手动新建一个会话粘贴进去即可，指令内容是一样的。
+
+第二种是刻意的降级路径：会话创建 API 在版本之间不稳定，与其在恰好要升级的时候因为一次 API 变化而完全帮不上忙，不如退回「把该做的事告诉人」。
+
+## 它不会自己动手升级
+
+插件里没有任何 `npm install`。点更新只做两件事：查版本、开一个会话把指令递过去。真正执行升级的是那个会话里的 Agent，而且 `dsh-upgrade` 技能要求它**先 `--dry-run` 预检、等用户确认后再升级**。
+
+## 实现要点
+
+| 部分 | 做法 |
+|---|---|
+| Host 半 | 两条同源 HTTP 路由：`GET /api/dsh-updater/status`、`POST /api/dsh-updater/start` |
+| Client 半 | 注册 `settings.general.item`，`order: 101`（紧跟 `current-version` 的 100） |
+| 版本探测 | 从 `process.argv[1]` 推导**当前运行**的 DSH 包根，再解析符号链接；失败才回退 `which dsh` |
+| 开会话 | 借 `ctx.schedule` 建一个 `target.kind:'new'` 的一次性任务并立即 `run()`，用完删除 |
+
+### 几个不显然的地方
+
+**为什么开会话要走调度器。** 直接 `sessionController.create()` 只建出空壳会话，Agent 没有被激活，第一次 prompt 就会崩在 `runTurn` 的 `signal.throwIfAborted`。调度器内部是 `create` → `activate` → `resolveAgent` 的完整链路，让它代劳比自己拼装可靠得多。
+
+**为什么路由只能用 `handler`。** `dsh-host-webserver` 的 `resource` 路由**只应答 GET/HEAD**，其它方法在进入 handler 之前就被 405 拒掉。POST 必须注册成 `handler`，它拿的是原生 `(req, res)`，要自己写响应。
+
+**为什么删任务不带 `expectedUpdatedAt`。** `run()` 会更新任务的 `updatedAt`，拿创建时的版本号去删会返回 `schedule_conflict`——而且是「返回成功但没删掉」这种最难查的形态。
+
+**为什么版本探测不用 `which dsh`。** 从本地副本启动的实例（测试用）和全局安装可能不是同一个版本，`which dsh` 会报错的那一个。
+
+## 状态
+
+Alpha。在 `0.2.2-rc.1` 和 `0.2.2-rc.5` 上验证过：检测、通道切换、开会话、Agent 加载技能并执行只读预检、任务用完即删。
+
+**已知限制**：`0.2.1` 上自动开会话会失败并走降级路径（那版的会话创建 API 不同）。降级路径本身可用。
+
+## 开发
+
+```bash
+# 本地目录安装，改完即时生效（需刷新页面）
+dsh plugin --profile web add link:~/projects/dsh-plugins-dev/dsh-updater
+
+# 发版：打 tag 后按 tag 安装
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+## License
+
+MIT

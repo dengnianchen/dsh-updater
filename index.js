@@ -1,0 +1,392 @@
+/**
+ * dsh-updater — Host half.
+ *
+ * Publishes a same-origin JSON route the Settings row reads, following the
+ * pattern the other local bundles here use (a plain `webServer` route instead
+ * of a typert Remote service, which needs the compiled-TS decorator pipeline
+ * that a hand-written JS plugin cannot reasonably satisfy).
+ *
+ *   GET /api/dsh-updater/status  → { ok, installed, installRoot, rc, alpha,
+ *                                    rcUpdate, alphaUpdate, channel targets, error }
+ *
+ * Why the update itself is not performed here: a version bump can change the
+ * install layout, the files a patch targets, and which plugin versions remain
+ * compatible. Those are judgements an Agent makes from what it finds, not
+ * commands a shipped script can replay safely. This route therefore only
+ * reports state; the upgrade runs through the `dsh-upgrade` skill in a session.
+ *
+ * @module dsh-updater
+ */
+import { execFile } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { realpathSync as realpathNative } from 'node:fs'
+import { promisify } from 'node:util'
+
+const run = promisify(execFile)
+
+const STATUS_PATH = '/api/dsh-updater/status'
+const START_PATH = '/api/dsh-updater/start'
+/** Cache the npm lookup so opening the panel repeatedly does not hit the registry. */
+const LOOKUP_TTL_MS = 10 * 60 * 1000
+const LOOKUP_TIMEOUT_MS = 20_000
+/** Hard cap on any single shell/npm call, so a route can never hang a request. */
+const EXEC_TIMEOUT_MS = 15_000
+/** One-shot automation title prefix; the scheduler appends the timestamp to the session name. */
+const SCHEDULE_TITLE = 'DeepSeek Harness 升级'
+/** Whole-response deadline; the panel shows a retry rather than spinning forever. */
+const ROUTE_DEADLINE_MS = 25_000
+
+const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }
+
+/** A web Response, which DSH 0.2.2's route layer understands. */
+function jsonResponse(status, body) {
+  return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS })
+}
+
+/** Write that same payload onto a raw node response (DSH 0.2.1's contract). */
+function writeJson(res, status, body) {
+  if (res === undefined || typeof res.end !== 'function') return
+  if (res.headersSent || res.writableEnded) return
+  const text = JSON.stringify(body)
+  res.writeHead(status, { ...JSON_HEADERS, 'content-length': Buffer.byteLength(text) })
+  res.end(text)
+}
+
+/**
+ * Resolve the DSH install that is actually serving this page.
+ *
+ * Prefer the running Host's own package root over `which dsh`: the two differ
+ * whenever a second copy is launched from a local checkout (an isolated test
+ * profile, a pinned older release), and reporting the PATH one would then
+ * describe a different install than the one the user is looking at. The module
+ * walk below locates the `@deepseek-ai/dsh` package that owns this file.
+ */
+function runningInstallRoot() {
+  /* argv[1] may be relative (`./node_modules/.bin/dsh`), which is exactly how an
+     isolated profile is started from its own directory, so resolve it first. */
+  const candidates = []
+  try {
+    const entry = process.argv[1]
+    if (typeof entry === 'string' && entry !== '') {
+      candidates.push(entry, resolve(entry))
+    }
+  } catch { /* fall through */ }
+  for (const candidate of candidates) {
+    /* `.bin/dsh` is a symlink into the package, so match only after resolving
+       it; the unresolved path carries no `@deepseek-ai/dsh` segment. */
+    for (const path of [candidate, realpathSync.orNull(candidate)]) {
+      if (path === null) continue
+      const at = path.lastIndexOf('/@deepseek-ai/dsh/')
+      if (at >= 0) return path.slice(0, at + '/@deepseek-ai/dsh'.length)
+    }
+  }
+  return null
+}
+
+/** Resolve the active dsh install from `which dsh`, used when the walk fails. */
+async function installFacts() {
+  /* Test hook: lets a verification run pretend an older build is installed so
+     the update path can be exercised without publishing a release. Never set
+     in normal use. */
+  const forced = process.env.DSH_UPDATER_FAKE_INSTALLED
+  if (typeof forced === 'string' && forced !== '') {
+    return { version: forced, root: runningInstallRoot() ?? '(forced)' }
+  }
+  const running = runningInstallRoot()
+  if (running !== null) {
+    try {
+      const pkg = JSON.parse(await readFile(join(running, 'package.json'), 'utf8'))
+      if (pkg.name === '@deepseek-ai/dsh') return { version: pkg.version, root: running }
+    } catch { /* fall through */ }
+  }
+  const { stdout: bin } = await run('sh', ['-c', 'command -v dsh'], { timeout: EXEC_TIMEOUT_MS })
+  const { stdout: real } = await run('readlink', ['-f', bin.trim()], { timeout: EXEC_TIMEOUT_MS })
+  const marker = '/lib/node_modules/'
+  const at = real.indexOf(marker)
+  if (at < 0) throw new Error(`cannot derive install root from ${real.trim()}`)
+  const root = join(real.slice(0, at + marker.length), '@deepseek-ai/dsh')
+  const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
+  return { version: pkg.version, root }
+}
+
+/** realpath that yields null instead of throwing for a path that does not exist. */
+const realpathSync = {
+  orNull(path) {
+    try { return realpathNative(path) } catch { return null }
+  },
+}
+
+/** Reject rather than hang when a cooperative call outlives the request budget. */
+function withDeadline(promise, ms, message) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error(message)), ms).unref?.()),
+  ])
+}
+
+/** Semver-ish comparison including pre-release ordering. */
+function compareVersions(a, b) {
+  const parse = (v) => {
+    const [core, pre] = v.split('-')
+    return { nums: core.split('.').map(Number), pre: pre ?? null }
+  }
+  const pa = parse(a), pb = parse(b)
+  for (let i = 0; i < 3; i++) {
+    const x = pa.nums[i] ?? 0, y = pb.nums[i] ?? 0
+    if (x !== y) return x < y ? -1 : 1
+  }
+  if (pa.pre === pb.pre) return 0
+  if (pa.pre === null) return 1        // a release outranks its own pre-releases
+  if (pb.pre === null) return -1
+  return pa.pre < pb.pre ? -1 : 1
+}
+
+export function apply(ctx) {
+  let cache = null
+
+  /**
+   * Read the newest version per channel. `latest` is the rc/release channel;
+   * alphas publish under an `alpha` dist-tag, and when that tag is absent the
+   * highest pre-release from `versions` is used instead.
+   */
+  const lookup = async () => {
+    if (cache !== null && Date.now() - cache.at < LOOKUP_TTL_MS) return cache.value
+    const value = { rc: null, alpha: null, error: null }
+    try {
+      const { stdout } = await run(
+        'npm', ['view', '@deepseek-ai/dsh', 'dist-tags', '--json'],
+        { timeout: LOOKUP_TIMEOUT_MS },
+      )
+      const tags = JSON.parse(stdout)
+      if (typeof tags.latest === 'string') value.rc = tags.latest
+      if (typeof tags.alpha === 'string') value.alpha = tags.alpha
+      else if (typeof tags.next === 'string') value.alpha = tags.next
+      if (value.alpha === null) {
+        const { stdout: all } = await run(
+          'npm', ['view', '@deepseek-ai/dsh', 'versions', '--json'],
+          { timeout: LOOKUP_TIMEOUT_MS },
+        )
+        const pre = JSON.parse(all).filter((v) => /-/.test(v))
+        if (pre.length > 0) value.alpha = pre[pre.length - 1]
+      }
+    } catch (error) {
+      value.error = String(error?.shortMessage ?? error?.message ?? error).slice(0, 300)
+    }
+    cache = { at: Date.now(), value }
+    return value
+  }
+
+  /**
+   * The workspace the upgrade session belongs to. The registry's first entry is
+   * what the UI presents as the default; `undefined` leaves the caller to fall
+   * back to a cwd.
+   */
+  const pickWorkspace = () => {
+    const registry = ctx.get('workspaceRegistry')
+    if (registry === undefined || typeof registry.list !== 'function') return undefined
+    try {
+      const all = registry.list()
+      return Array.isArray(all) && all.length > 0 ? all[0] : undefined
+    } catch { return undefined }
+  }
+
+  const statusResource = async (request, rawResponse) => {
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return jsonResponse(405, { ok: false, error: 'method not allowed' })
+    }
+    const url = new URL(request.url, 'http://localhost')
+    if (url.searchParams.get('force') === '1') cache = null
+    try {
+      const facts = await withDeadline(installFacts(), ROUTE_DEADLINE_MS, 'install lookup timed out')
+      const { version, root } = facts
+      const newest = await lookup()
+      return jsonResponse(200, {
+        ok: true,
+        installed: version,
+        installRoot: root,
+        rc: newest.rc,
+        alpha: newest.alpha,
+        rcUpdate: newest.rc !== null && compareVersions(newest.rc, version) > 0,
+        alphaUpdate: newest.alpha !== null && compareVersions(newest.alpha, version) > 0,
+        error: newest.error,
+      })
+    } catch (error) {
+      return jsonResponse(200, {
+        ok: false,
+        error: String(error?.message ?? error).slice(0, 400),
+      })
+    }
+  }
+
+  /**
+   * The instruction handed to the new session. Short on purpose: the skill owns
+   * the procedure, and the Agent is expected to adapt when the machine disagrees
+   * with it. Everything here is context the Agent cannot discover cheaply.
+   */
+  const upgradePrompt = ({ channel, target, installed }) => [
+    `用 \`dsh-upgrade\` skill 把 DeepSeek Harness 升级到 \`${target}\`（${channel === 'alpha' ? 'alpha / 预发布' : 'rc / 正式版'}通道）。`,
+    '',
+    `- 当前已安装：${installed}`,
+    `- 目标版本：${target}`,
+    '',
+    '按这个顺序做：',
+    '1. 先 `--dry-run` 预检，把影响面告诉我：待恢复的本地补丁、profile 里已装的插件、会话数据量。',
+    '2. 等我说「继续」再真正升级，升级前做好备份。',
+    '3. 升级后重打本地补丁并校验（`--step repatch`）。',
+    '4. 结尾告诉我：需要我做什么（刷新页面等），以及哪里可能还要人工确认。',
+    '',
+    '如果预检发现脚本锚点找不到、npm 不可达、目标版本不存在，停下来告诉我原因，不要猜着改文件。',
+  ].join('\n')
+
+  /**
+   * Open a session in the default workspace and seed it with the prompt.
+   *
+   * Session creation goes through `sessionController.create` — the same entry
+   * the New Session button uses — so cwd resolution, preset selection, and
+   * workspace attachment stay owned by DSH instead of being reimplemented here.
+   *
+   * On any failure this returns the prompt anyway: the panel then shows it for
+   * manual use. A version bump can legitimately change this API surface, and
+   * refusing to help at exactly that moment would be the worst behaviour.
+   */
+  const startResource = async (request, rawResponse) => {
+    ctx.logger?.debug?.('[dsh-updater] start request method=%s hasBody=%s', request?.method, typeof request?.json === 'function')
+    if (request.method !== 'POST') return jsonResponse(405, { ok: false, error: `method not allowed: ${request.method}` })
+    let body
+    try {
+      body = await request.json()
+    } catch {
+      return jsonResponse(400, { ok: false, error: 'invalid JSON body' })
+    }
+    const channel = body?.channel === 'alpha' ? 'alpha' : 'rc'
+    let installed = null
+    try { installed = (await installFacts()).version } catch { /* reported below */ }
+    const newest = await lookup()
+    const target = channel === 'alpha' ? newest.alpha : newest.rc
+    if (target === null) {
+      return jsonResponse(200, {
+        ok: false,
+        reason: 'could not resolve a target version from npm',
+        error: newest.error,
+        prompt: null,
+      })
+    }
+    const prompt = upgradePrompt({ channel, target, installed: installed ?? '未知' })
+
+    const controller = ctx.get('sessionController')
+    if (controller === undefined) {
+      return jsonResponse(200, { ok: false, reason: 'sessionController is unavailable on this Host', prompt })
+    }
+    try {
+      /*
+       * Open the upgrade session through the SCHEDULER rather than by composing
+       * an Agent here. The schedule service owns the whole chain that a session
+       * needs — reserving the id, `sessionController.create`, then activating
+       * the Agent via `schedule/resolve-agent` — and it is the same code path
+       * the "new session" button ultimately relies on. Reimplementing it inline
+       * misses the activation step: creation succeeds but the Agent never
+       * starts, and the first prompt dies in runTurn on `signal.throwIfAborted`.
+       *
+       * A one-shot far-future timing is used only to satisfy the create
+       * contract; `run` fires the delivery immediately, then the task is
+       * deleted so the automation list stays empty.
+       */
+      const schedule = ctx.get('schedule')
+      if (schedule === undefined) {
+        return jsonResponse(200, { ok: false, reason: 'the schedule service is unavailable', prompt })
+      }
+      const workspace = pickWorkspace()
+      const cwd = workspace?.path ?? process.cwd()
+      const created = await schedule.create({
+        title: `${SCHEDULE_TITLE} ${channel === 'alpha' ? 'alpha' : 'rc'} ${target}`,
+        prompt,
+        /* One hour out: far enough that the timer cannot fire on its own before
+           `run` executes, near enough to stay a valid future occurrence. */
+        timing: { kind: 'after', after_seconds: 3600 },
+        target: { kind: 'new', create: { cwd } },
+      })
+      if (created === undefined || created.id === undefined) {
+        return jsonResponse(200, { ok: false, reason: 'the schedule service returned no task', prompt })
+      }
+      await schedule.run({ id: created.id })
+      /* Best-effort cleanup: the delivery is already queued, so a failed delete
+         leaves a spent one-shot task behind rather than losing the upgrade.
+         `run` bumps `updatedAt`, so the create-time revision no longer matches;
+         omitting `expectedUpdatedAt` is what makes the delete land. */
+      let cleanup = 'deleted'
+      try {
+        const removed = await schedule.edit({ id: created.id, action: 'delete' })
+        if (removed !== undefined && removed.code !== undefined) cleanup = `not deleted: ${removed.code}`
+      } catch (error) {
+        cleanup = `not deleted: ${String(error?.message ?? error).slice(0, 160)}`
+      }
+      return jsonResponse(200, { ok: true, taskId: created.id, target, cleanup, prompt })
+    } catch (error) {
+      return jsonResponse(200, {
+        ok: false,
+        reason: String(error?.message ?? error).slice(0, 400),
+        prompt,
+      })
+    }
+  }
+
+  /*
+   * Route registration contract (dsh-host-webserver):
+   *   - `resource` routes answer ONLY GET/HEAD — any other method is refused
+   *     with 405 before the handler runs, so a POST route must not use it.
+   *   - `handler` routes receive the raw node (req, res) and own the response
+   *     themselves, for any method.
+   * Supplying both keys makes the router match the `resource` branch first and
+   * reject POST, which is why only `handler` is registered here.
+   */
+  /* A Response body is a ReadableStream, which res.end() cannot take; read it
+     to text first. Content-Length is recomputed because the header from the
+     Response may be absent or describe a different encoding. */
+  const writeResponse = async (res, response) => {
+    if (res.headersSent || res.writableEnded) return
+    const text = await response.text()
+    const headers = Object.fromEntries(response.headers)
+    delete headers['content-length']
+    headers['content-length'] = String(Buffer.byteLength(text))
+    res.writeHead(response.status, headers)
+    res.end(text)
+  }
+
+  /** Read the JSON body from a raw request, bounded and tolerant of an empty body. */
+  const readJsonBody = async (req) => {
+    const chunks = []
+    let size = 0
+    for await (const chunk of req) {
+      size += chunk.length
+      if (size > 64 * 1024) throw new Error('request body too large')
+      chunks.push(chunk)
+    }
+    if (size === 0) return {}
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  }
+
+  /**
+   * Adapt a handler written against a web Request to the raw (req, res) form
+   * the webserver actually calls. The Request is reconstructed from the node
+   * request so the handler body stays transport-agnostic.
+   */
+  const asHandler = (fn) => async (req, res) => {
+    const url = `http://${req.headers.host ?? 'localhost'}${req.url ?? '/'}`
+    const hasBody = req.method !== 'GET' && req.method !== 'HEAD'
+    /* The body is parsed once here; Request carries no stream, and `json()`
+       is overridden so the handler reads the same value. */
+    const parsed = hasBody ? await readJsonBody(req).catch(() => ({})) : {}
+    const request = new Request(url, { method: req.method, headers: req.headers })
+    Object.defineProperty(request, 'json', { value: async () => parsed })
+    const response = await fn(request)
+    await writeResponse(res, response)
+  }
+
+  const route = (path, fn) => ({ kind: 'exact', path, handler: asHandler(fn) })
+
+  ctx.inject(['webServer'], (webCtx) => {
+    webCtx.effect(() => webCtx.webServer.register(route(STATUS_PATH, statusResource)), 'dsh-updater: status route')
+    webCtx.effect(() => webCtx.webServer.register(route(START_PATH, startResource)), 'dsh-updater: start route')
+  })
+}

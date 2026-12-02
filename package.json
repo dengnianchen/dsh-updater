@@ -1,0 +1,41 @@
+{
+  "name": "@dyapple/dsh-updater",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Check for and apply DeepSeek Harness updates from Settings → General, driving the upgrade through the dsh-upgrade skill.",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "dsh-plugin",
+    "updater"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "LICENSE",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+ssh://git@github.com/dengnianchen/dsh-updater.git"
+  },
+  "license": "MIT"
+}

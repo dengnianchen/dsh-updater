@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "DSH updater",
+    "description": "Adds a check-for-updates row under the version line in Settings → General. When a newer release exists, it opens a session that upgrades through the dsh-upgrade skill and re-applies local patches afterwards."
+  }
+}

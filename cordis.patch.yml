@@ -1,0 +1,14 @@
+# dsh-updater bundle — profile patch layer.
+#
+# One loader row. The browser half is picked up through the package's
+# `dsh.client` declaration, exactly like the shipped ui-* packages.
+#
+# The plugin adds a "check for updates" row under the version line in
+# Settings → General. It only reports state; the upgrade itself runs in a new
+# session through the `dsh-upgrade` skill, so a version bump that changes the
+# install layout or the patch targets is handled by an Agent that can look at
+# what it actually finds instead of replaying a shipped script.
+- insert:
+    - id: dsh-updater
+      name: '@dyapple/dsh-updater'
+      config: {}

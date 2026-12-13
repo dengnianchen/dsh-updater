@@ -142,34 +142,82 @@ function compareVersions(a, b) {
   return pa.pre < pb.pre ? -1 : 1
 }
 
+/**
+ * Which channel a published version belongs to.
+ *
+ * `alpha` holds the experimental line; everything else (a plain release or an
+ * `-rc.N`) is the stable line. Classification reads the version string itself
+ * rather than the dist-tag it happens to sit under, because upstream moves a
+ * new rc line between tags: 0.3.0-rc.1 was published under `next` while
+ * `latest` still pointed at 0.2.2-rc.5, and a tag-driven lookup therefore
+ * reported the older line as the newest stable version.
+ */
+function channelOf(version) {
+  const pre = version.split('-')[1]
+  if (pre === undefined) return 'rc'            // a plain release is stable
+  return /^alpha(\.|$)/.test(pre) ? 'alpha' : 'rc'
+}
+
+/**
+ * Highest version per channel across a published list.
+ *
+ * The dist-tags are applied afterwards as a floor, so a tag pointing at a
+ * version the list has not caught up with still counts. A tag is only trusted
+ * for the channel its own version classifies into.
+ */
+function pickChannels(versions, tags) {
+  const out = { rc: null, alpha: null }
+  for (const version of versions) {
+    if (typeof version !== 'string') continue
+    const channel = channelOf(version)
+    if (out[channel] === null || compareVersions(version, out[channel]) > 0) out[channel] = version
+  }
+  const consider = (value) => {
+    if (typeof value !== 'string' || value === '') return
+    const channel = channelOf(value)
+    if (out[channel] === null || compareVersions(value, out[channel]) > 0) out[channel] = value
+  }
+  consider(tags.latest)
+  consider(tags.next)
+  consider(tags.alpha)
+  return out
+}
+
 export function apply(ctx) {
   let cache = null
 
   /**
-   * Read the newest version per channel. `latest` is the rc/release channel;
-   * alphas publish under an `alpha` dist-tag, and when that tag is absent the
-   * highest pre-release from `versions` is used instead.
+   * Read the newest version per channel. The published list decides (see
+   * {@link channelOf}); dist-tags only fill in a value the list lacks, and they
+   * are what the panel falls back to when the registry cannot be reached.
    */
   const lookup = async () => {
     if (cache !== null && Date.now() - cache.at < LOOKUP_TTL_MS) return cache.value
     const value = { rc: null, alpha: null, error: null }
     try {
-      const { stdout } = await run(
-        'npm', ['view', '@deepseek-ai/dsh', 'dist-tags', '--json'],
-        { timeout: LOOKUP_TIMEOUT_MS },
-      )
-      const tags = JSON.parse(stdout)
-      if (typeof tags.latest === 'string') value.rc = tags.latest
-      if (typeof tags.alpha === 'string') value.alpha = tags.alpha
-      else if (typeof tags.next === 'string') value.alpha = tags.next
-      if (value.alpha === null) {
+      let tags = {}
+      try {
+        const { stdout } = await run(
+          'npm', ['view', '@deepseek-ai/dsh', 'dist-tags', '--json'],
+          { timeout: LOOKUP_TIMEOUT_MS },
+        )
+        tags = JSON.parse(stdout)
+      } catch { /* the version list below still decides */ }
+      let versions = []
+      try {
         const { stdout: all } = await run(
           'npm', ['view', '@deepseek-ai/dsh', 'versions', '--json'],
           { timeout: LOOKUP_TIMEOUT_MS },
         )
-        const pre = JSON.parse(all).filter((v) => /-/.test(v))
-        if (pre.length > 0) value.alpha = pre[pre.length - 1]
+        const parsed = JSON.parse(all)
+        if (Array.isArray(parsed)) versions = parsed
+      } catch (error) {
+        /* Without the list, the tags are all there is. */
+        if (Object.keys(tags).length === 0) throw error
       }
+      const picked = pickChannels(versions, tags)
+      value.rc = picked.rc
+      value.alpha = picked.alpha
     } catch (error) {
       value.error = String(error?.shortMessage ?? error?.message ?? error).slice(0, 300)
     }

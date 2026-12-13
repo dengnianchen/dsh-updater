@@ -142,44 +142,55 @@ function compareVersions(a, b) {
   return pa.pre < pb.pre ? -1 : 1
 }
 
-/**
- * Which channel a published version belongs to.
- *
- * `alpha` holds the experimental line; everything else (a plain release or an
- * `-rc.N`) is the stable line. Classification reads the version string itself
- * rather than the dist-tag it happens to sit under, because upstream moves a
- * new rc line between tags: 0.3.0-rc.1 was published under `next` while
- * `latest` still pointed at 0.2.2-rc.5, and a tag-driven lookup therefore
- * reported the older line as the newest stable version.
- */
-function channelOf(version) {
-  const pre = version.split('-')[1]
-  if (pre === undefined) return 'rc'            // a plain release is stable
-  return /^alpha(\.|$)/.test(pre) ? 'alpha' : 'rc'
+/** The pre-release identifier of a version, or null for a plain release. */
+function preReleaseOf(version) {
+  const at = version.indexOf('-')
+  return at < 0 ? null : version.slice(at + 1)
+}
+
+/** Whether a version is on the experimental `-alpha` line. */
+function isAlphaVersion(version) {
+  const pre = preReleaseOf(version)
+  return pre !== null && /^alpha(\.|$)/.test(pre)
 }
 
 /**
- * Highest version per channel across a published list.
+ * Newest version per channel across a published list.
  *
- * The dist-tags are applied afterwards as a floor, so a tag pointing at a
- * version the list has not caught up with still counts. A tag is only trusted
- * for the channel its own version classifies into.
+ * Two channels: the stable line (plain releases and `-rc.N`) and the
+ * pre-release line, which covers **every** pre-release including rc — an rc is
+ * a pre-release, and treating only `-alpha` as pre-release made that channel
+ * offer something older than the stable one (0.3.0-alpha.1 next to
+ * 0.3.0-rc.1). The pre-release target is also floored at the stable one, so
+ * choosing it can never be a downgrade.
+ *
+ * Classification reads the version string, not the dist-tag it sits under:
+ * upstream moves a new rc line between tags (0.3.0-rc.1 was published under
+ * `next` while `latest` still pointed at 0.2.2-rc.5), so a tag-driven lookup
+ * reported the older line as newest. Tags are applied afterwards as a floor,
+ * for a version the list has not caught up with yet.
  */
 function pickChannels(versions, tags) {
   const out = { rc: null, alpha: null }
-  for (const version of versions) {
-    if (typeof version !== 'string') continue
-    const channel = channelOf(version)
+  const raise = (channel, version) => {
+    if (typeof version !== 'string' || version === '') return
     if (out[channel] === null || compareVersions(version, out[channel]) > 0) out[channel] = version
+    /* A plain release is not a pre-release, but it is what the pre-release
+       channel would land on once every rc is older; the floor below covers it. */
+    if (channel === 'rc' && preReleaseOf(version) !== null
+      && (out.alpha === null || compareVersions(version, out.alpha) > 0)) {
+      out.alpha = version
+    }
   }
-  const consider = (value) => {
-    if (typeof value !== 'string' || value === '') return
-    const channel = channelOf(value)
-    if (out[channel] === null || compareVersions(value, out[channel]) > 0) out[channel] = value
+  for (const version of versions) {
+    if (typeof version !== 'string' || version === '') continue
+    raise(isAlphaVersion(version) ? 'alpha' : 'rc', version)
   }
-  consider(tags.latest)
-  consider(tags.next)
-  consider(tags.alpha)
+  for (const value of [tags.latest, tags.next, tags.alpha]) {
+    if (typeof value !== 'string' || value === '') continue
+    raise(isAlphaVersion(value) ? 'alpha' : 'rc', value)
+  }
+  if (out.rc !== null && (out.alpha === null || compareVersions(out.rc, out.alpha) > 0)) out.alpha = out.rc
   return out
 }
 
@@ -188,8 +199,8 @@ export function apply(ctx) {
 
   /**
    * Read the newest version per channel. The published list decides (see
-   * {@link channelOf}); dist-tags only fill in a value the list lacks, and they
-   * are what the panel falls back to when the registry cannot be reached.
+   * {@link pickChannels}); dist-tags only fill in a value the list lacks, and
+   * they are what the panel falls back to when the registry cannot be reached.
    */
   const lookup = async () => {
     if (cache !== null && Date.now() - cache.at < LOOKUP_TTL_MS) return cache.value
@@ -273,7 +284,7 @@ export function apply(ctx) {
    * with it. Everything here is context the Agent cannot discover cheaply.
    */
   const upgradePrompt = ({ channel, target, installed }) => [
-    `用 \`dsh-upgrade\` skill 把 DeepSeek Harness 升级到 \`${target}\`（${channel === 'alpha' ? 'alpha / 预发布' : 'rc / 正式版'}通道）。`,
+    `用 \`dsh-upgrade\` skill 把 DeepSeek Harness 升级到 \`${target}\`（${channel === 'alpha' ? '预发布通道，含 rc' : '正式版通道，rc'}）。`,
     '',
     `- 当前已安装：${installed}`,
     `- 目标版本：${target}`,

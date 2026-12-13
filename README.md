@@ -20,13 +20,13 @@
 DSH 插件页 → **添加插件**，填入：
 
 ```
-github:dengnianchen/dsh-updater#v0.1.3
+github:dengnianchen/dsh-updater#v0.1.4
 ```
 
 或者让 Agent 用 `plugin_manager`：
 
 ```text
-plugin_manager action=install_bundle target=github:dengnianchen/dsh-updater#v0.1.3
+plugin_manager action=install_bundle target=github:dengnianchen/dsh-updater#v0.1.4
 ```
 
 装完刷新页面（F5）。插件页在「设置 → 通用」最底部、当前版本号的下方。
@@ -35,7 +35,7 @@ plugin_manager action=install_bundle target=github:dengnianchen/dsh-updater#v0.1
 
 1. 打开「设置 → 通用」，滚到最底部
 2. 面板会自动检查一次版本（结果缓存 10 分钟）
-3. 选通道：**正式版 (rc)** 或 **预发布 (alpha)**，下拉框里会直接显示各通道的版本号
+3. 选通道：**正式版 (rc)** 或 **预发布（含 rc）**，下拉框里会直接显示各通道的版本号
 4. 有新版时「更新」可用，点它
 
 点更新后会有两种结果：
@@ -68,7 +68,9 @@ plugin_manager action=install_bundle target=github:dengnianchen/dsh-updater#v0.1
 
 **为什么版本探测不用 `which dsh`。** 从本地副本启动的实例（测试用）和全局安装可能不是同一个版本，`which dsh` 会报错的那一个。
 
-**为什么通道不按 dist-tag 取。** 上游会把新的 rc 线先发在 `next` 下、`latest` 还停在上一条线。0.3.0-rc.1 就是这种情况：`latest`=0.2.2-rc.5、`next`=0.3.0-rc.1、`alpha`=0.3.0-alpha.1。只读 `latest` 会把正式版报成 0.2.2-rc.5。现在按**版本号本身**分类（`-alpha.*` 归预发布，其余含 `-rc.*` 归正式版）取各自最大值，dist-tag 只作为兜底。
+**为什么通道不按 dist-tag 取。** 上游会把新的 rc 线先发在 `next` 下、`latest` 还停在上一条线。0.3.0-rc.1 就是这种情况：`latest`=0.2.2-rc.5、`next`=0.3.0-rc.1、`alpha`=0.3.0-alpha.1。只读 `latest` 会把正式版报成 0.2.2-rc.5。现在按**版本号本身**分类取各自最大值，dist-tag 只作为兜底。
+
+**两个通道的边界。** 正式版 = 纯版本号与 `-rc.*`；预发布 = **所有**带预发布后缀的版本（含 rc）。rc 本身就是预发布，早先只把 `-alpha` 当预发布，导致预发布通道给出 `0.3.0-alpha.1` 而正式版是 `0.3.0-rc.1`——选预发布等于降级。现在预发布目标另有一层下限：不低于正式版目标，因此选它永远不是降级；当出现更新的 alpha（如 `0.4.0-alpha.1`）时，预发布会正确地比正式版更新。
 
 ## 状态
 
@@ -77,6 +79,8 @@ Alpha。在 `0.2.2-rc.1` 和 `0.2.2-rc.5` 上验证过：检测、通道切换�
 **已知限制**：`0.2.1` 上自动开会话会失败并走降级路径（那版的会话创建 API 不同）。降级路径本身可用。
 
 ## 变更
+
+- `0.1.4` — 预发布通道改为「最新预发布（含 rc）」，并以下限保证不低于正式版目标；修掉选预发布反而降级的问题。
 
 - `0.1.3` — 通道改按版本号分类，修掉新 rc 线发在 `next` 下时被漏报的问题（`latest`/`next`/`alpha` 三分支下曾把 0.3.0-rc.1 报成 0.2.2-rc.5）。
 - `0.1.2` — `package.json` 版本与实际 tag 对齐。
@@ -89,7 +93,7 @@ Alpha。在 `0.2.2-rc.1` 和 `0.2.2-rc.5` 上验证过：检测、通道切换�
 dsh plugin --profile web add link:~/projects/dsh-plugins-dev/dsh-updater
 
 # 发版：打 tag 后按 tag 安装
-git tag v0.1.3 && git push origin v0.1.3
+git tag v0.1.4 && git push origin v0.1.4
 ```
 
 ## License

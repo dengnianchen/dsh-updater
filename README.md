@@ -20,13 +20,13 @@
 DSH 插件页 → **添加插件**，填入：
 
 ```
-github:dengnianchen/dsh-updater#v0.1.0
+github:dengnianchen/dsh-updater#v0.1.3
 ```
 
 或者让 Agent 用 `plugin_manager`：
 
 ```text
-plugin_manager action=install_bundle target=github:dengnianchen/dsh-updater#v0.1.0
+plugin_manager action=install_bundle target=github:dengnianchen/dsh-updater#v0.1.3
 ```
 
 装完刷新页面（F5）。插件页在「设置 → 通用」最底部、当前版本号的下方。
@@ -68,20 +68,28 @@ plugin_manager action=install_bundle target=github:dengnianchen/dsh-updater#v0.1
 
 **为什么版本探测不用 `which dsh`。** 从本地副本启动的实例（测试用）和全局安装可能不是同一个版本，`which dsh` 会报错的那一个。
 
+**为什么通道不按 dist-tag 取。** 上游会把新的 rc 线先发在 `next` 下、`latest` 还停在上一条线。0.3.0-rc.1 就是这种情况：`latest`=0.2.2-rc.5、`next`=0.3.0-rc.1、`alpha`=0.3.0-alpha.1。只读 `latest` 会把正式版报成 0.2.2-rc.5。现在按**版本号本身**分类（`-alpha.*` 归预发布，其余含 `-rc.*` 归正式版）取各自最大值，dist-tag 只作为兜底。
+
 ## 状态
 
 Alpha。在 `0.2.2-rc.1` 和 `0.2.2-rc.5` 上验证过：检测、通道切换、开会话、Agent 加载技能并执行只读预检、任务用完即删。
 
 **已知限制**：`0.2.1` 上自动开会话会失败并走降级路径（那版的会话创建 API 不同）。降级路径本身可用。
 
+## 变更
+
+- `0.1.3` — 通道改按版本号分类，修掉新 rc 线发在 `next` 下时被漏报的问题（`latest`/`next`/`alpha` 三分支下曾把 0.3.0-rc.1 报成 0.2.2-rc.5）。
+- `0.1.2` — `package.json` 版本与实际 tag 对齐。
+- `0.1.1` — 客户端模块 id 改为包名，修掉重命名后设置行消失的问题。
+
 ## 开发
 
 ```bash
-# 本地目录安装，改完即时生效（需刷新页面）
+# 本地目录安装到沙箱，改完重启沙箱宿主生效
 dsh plugin --profile web add link:~/projects/dsh-plugins-dev/dsh-updater
 
 # 发版：打 tag 后按 tag 安装
-git tag v0.1.0 && git push origin v0.1.0
+git tag v0.1.3 && git push origin v0.1.3
 ```
 
 ## License

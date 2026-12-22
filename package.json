@@ -1,8 +1,8 @@
 {
   "name": "@dyapple/dsh-updater",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "type": "module",
-  "description": "Check for and apply DeepSeek Harness updates from Settings → General, driving the upgrade through the dsh-upgrade skill.",
+  "description": "Check for and apply DeepSeek Harness updates from Settings → General, shipping the dsh-upgrade skill and its local patch scripts.",
   "keywords": [
     "dsh",
     "deepseek-harness",
@@ -21,6 +21,7 @@
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
+    "assets",
     "LICENSE",
     "README.md"
   ],

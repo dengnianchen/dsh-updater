@@ -21,6 +21,7 @@ import { execFile } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { realpathSync as realpathNative } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 
 const run = promisify(execFile)
@@ -192,6 +193,77 @@ function pickChannels(versions, tags) {
   }
   if (out.rc !== null && (out.alpha === null || compareVersions(out.rc, out.alpha) > 0)) out.alpha = out.rc
   return out
+}
+
+/** Bundled skill bodies; the upgrade + patch procedures travel with the plugin. */
+const SKILL_DEFS = [
+  { name: 'dsh-upgrade', url: new URL('./assets/dsh-upgrade.md', import.meta.url) },
+  { name: 'dsh-patch-permission-menu', url: new URL('./assets/dsh-patch-permission-menu.md', import.meta.url) },
+]
+
+/** Split a skill Markdown file into its frontmatter description and body. */
+function parseSkillMarkdown(raw) {
+  if (!raw.startsWith('---\n')) throw new Error('skill file has no frontmatter')
+  const end = raw.indexOf('\n---\n', 4)
+  if (end < 0) throw new Error('skill file frontmatter is not closed')
+  const meta = raw.slice(4, end)
+  const line = meta.split('\n').find(entry => entry.startsWith('description:'))
+  if (line === undefined) throw new Error('skill file frontmatter has no description')
+  return { description: line.slice('description:'.length).trim(), body: raw.slice(end + 5) }
+}
+
+/**
+ * Register the bundled skills (`dsh-upgrade` and `dsh-patch-permission-menu`)
+ * when the composition has a skill registry. The body is re-read on every
+ * load, and `{{scriptsDir}}` resolves to the installed plugin's scripts dir.
+ */
+function registerSkills(ctx) {
+  const skills = ctx.get('skills')
+  if (skills === undefined) {
+    ctx.logger?.info?.('dsh-updater: 未挂载 skills 服务，跳过内置技能注册')
+    return
+  }
+  const providerName = 'dsh-updater'
+  const resourceBase = { kind: 'directory', path: fileURLToPath(new URL('./assets/', import.meta.url)) }
+  const scriptsDir = fileURLToPath(new URL('./assets/scripts', import.meta.url))
+  const invocation = { modelInvocable: true, userInvocable: true }
+  const readSkill = async (def) => {
+    const { description, body } = parseSkillMarkdown(await readFile(def.url, 'utf8'))
+    return {
+      name: def.name,
+      description,
+      invocation,
+      source: 'bundled',
+      provider: providerName,
+      resourceBase,
+      content: body.replaceAll('{{scriptsDir}}', scriptsDir),
+    }
+  }
+  ctx.effect(() => skills.registerProvider(() => ({
+    name: providerName,
+    list: async () => {
+      const out = []
+      for (const def of SKILL_DEFS) {
+        const { name, description } = await readSkill(def)
+        out.push({
+          name,
+          description,
+          invocation,
+          source: 'bundled',
+          provider: providerName,
+          resourceBase,
+          rank: 600,
+          locator: def.url,
+        })
+      }
+      return out
+    },
+    get: async (candidate) => {
+      const def = SKILL_DEFS.find(entry => entry.name === candidate.name)
+      if (def === undefined) return undefined
+      return readSkill(def)
+    },
+  })), 'dsh-updater: bundled skills')
 }
 
 export function apply(ctx) {
@@ -448,4 +520,6 @@ export function apply(ctx) {
     webCtx.effect(() => webCtx.webServer.register(route(STATUS_PATH, statusResource)), 'dsh-updater: status route')
     webCtx.effect(() => webCtx.webServer.register(route(START_PATH, startResource)), 'dsh-updater: start route')
   })
+
+  registerSkills(ctx)
 }

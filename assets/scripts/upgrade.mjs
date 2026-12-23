@@ -81,6 +81,14 @@ const PATCHES = [
     marker: 'dsh-persist-panel-pins',
     script: join(SCRIPT_DIR, 'patch-sidebar-pins.mjs'),
   },
+  {
+    id: 'main-panel-header',
+    label: 'shell title row above every main panel, with a 返回会话 control and main.header slot',
+    package: 'dsh-client-ui-layout',
+    files: ['lib/client.js', 'src/client/AppFrame.tsx'],
+    marker: 'dsh-main-panel-header',
+    script: join(SCRIPT_DIR, 'patch-main-header.mjs'),
+  },
 ]
 
 // ---------- args ----------

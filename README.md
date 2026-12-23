@@ -15,20 +15,20 @@
 
 写死的脚本在第一次版本变化时就会失效，而且是**静默失效**——它会按旧假设去改新文件。所以插件只负责**检测和入口**，真正的升级交给 `dsh-upgrade` 技能：Agent 会先跑预检，看清楚这台机器上到底是什么情况，再动手。
 
-这个技能（`dsh-upgrade`）以及它的三个本地补丁脚本（权限菜单定位、DeepSeek SSE drain、左侧栏图钉持久化）**随插件一起打包**在 `assets/` 下，安装插件后由 skills 服务自动注册，任何工作区都能加载 `dsh-upgrade`，不再依赖某个工作区的 `.dsh/skills` 目录。
+这个技能（`dsh-upgrade`）以及它的四个本地补丁脚本（权限菜单定位、DeepSeek SSE drain、左侧栏图钉持久化、主面板标题行）**随插件一起打包**在 `assets/` 下，安装插件后由 skills 服务自动注册，任何工作区都能加载 `dsh-upgrade`，不再依赖某个工作区的 `.dsh/skills` 目录。
 
 ## 安装
 
 DSH 插件页 → **添加插件**，填入：
 
 ```
-github:dengnianchen/dsh-updater#v0.1.5
+github:dengnianchen/dsh-updater#v0.1.6
 ```
 
 或者让 Agent 用 `plugin_manager`：
 
 ```text
-plugin_manager action=install_bundle target=github:dengnianchen/dsh-updater#v0.1.5
+plugin_manager action=install_bundle target=github:dengnianchen/dsh-updater#v0.1.6
 ```
 
 装完刷新页面（F5）。插件页在「设置 → 通用」最底部、当前版本号的下方。
@@ -82,6 +82,8 @@ Alpha。在 `0.2.2-rc.1` 和 `0.2.2-rc.5` 上验证过：检测、通道切换�
 
 ## 变更
 
+- `0.1.6` — 新增 `patch-main-header.mjs`：给所有主面板（含官方「插件」「自动化任务」）顶部加壳子级标题行与「返回会话」按钮，面板内容不再重复消耗顶部安全留白；同时声明 `main.header` keyed 槽（键=主面板 id）供插件在标题行追加操作。`upgrade.mjs` 的 `PATCHES` 与 `dsh-upgrade` 技能已登记。
+
 - `0.1.5` — 把 `dsh-upgrade` / `dsh-patch-permission-menu` 技能与补丁脚本并入插件包（`assets/`），由 skills 服务注册为 bundled skill；`upgrade.mjs` 的补丁脚本路径改为相对插件自身定位。
 
 - `0.1.4` — 预发布通道改为「最新预发布（含 rc）」，并以下限保证不低于正式版目标；修掉选预发布反而降级的问题。
@@ -97,7 +99,7 @@ Alpha。在 `0.2.2-rc.1` 和 `0.2.2-rc.5` 上验证过：检测、通道切换�
 dsh plugin --profile web add link:~/projects/dsh-plugins-dev/dsh-updater
 
 # 发版：打 tag 后按 tag 安装
-git tag v0.1.5 && git push origin v0.1.5
+git tag v0.1.6 && git push origin v0.1.6
 ```
 
 ## License

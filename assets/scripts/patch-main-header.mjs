@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Give every main panel a shell-level title row with a 「返回会话」 control.
+ * Give every main panel a shell-level title row with an icon-only back control.
  *
  * WHY THIS EXISTS
  * ---------------
@@ -10,8 +10,9 @@
  * conversation (a session row in the sidebar still works). This patch adds to
  * `@deepseek-ai/dsh-client-ui-layout`:
  *
- *   - a title row above every non-conversation main panel, showing a
- *     「返回会话」 button (selectPanel(null)) and the entry's sidebar label;
+ *   - a title row above every non-conversation main panel, showing a back-arrow
+ *     button (selectPanel(null); its localized aria-label/title read
+ *     「返回会话」) and the entry's sidebar label;
  *   - the `main.header` keyed slot (keyed by main panel id) so a panel can
  *     contribute its own controls to that row;
  *   - the row owns the frame's top clearance, and the wrapped panel body no
@@ -112,15 +113,14 @@ const CSS_ADD = `/* ${MARK}: shell title row above non-conversation main panels.
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  width: 28px;
   height: 28px;
-  padding: 0 8px 0 5px;
+  padding: 0;
   border: none;
   border-radius: 6px;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
-  font: inherit;
-  font-size: 12px;
   cursor: pointer;
 }
 .mainBack:hover {
@@ -174,11 +174,10 @@ function MainPanel({
   const title = usePanelTitles(titles => panelId === null ? undefined : titles[panelId])
   return <div className={css.mainPanel} data-global-panel={panelId !== null || undefined}>
     {panelId !== null && <div className={css.mainHeader} data-main-header>
-      <button type="button" className={css.mainBack} onClick={onBack} aria-label={backLabel()}>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <button type="button" className={css.mainBack} onClick={onBack} aria-label={backLabel()} title={backLabel()}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
-        {backLabel()}
       </button>
       {title === undefined ? null : <span className={css.mainHeaderTitle}>{title}</span>}
       <span className={css.mainHeaderActions}>{renderSlot('main.header', {}, { entryKey: panelId })}</span>
@@ -384,7 +383,7 @@ ${TITLES_HELPER}`,
 
 // ---------- runtime bundle patch ----------
 const BUNDLE_CSS = '.pI_x6G_mainHeader{flex:none;display:flex;align-items:center;gap:8px;box-sizing:border-box;min-height:36px;padding:calc(6px + var(--dsh-frame-top-clearance,0px)) 10px 6px;border-bottom:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary)}'
-  + '.pI_x6G_mainBack{flex:none;display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 8px 0 5px;border:none;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;cursor:pointer}'
+  + '.pI_x6G_mainBack{flex:none;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:none;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer}'
   + '.pI_x6G_mainBack:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}'
   + '.pI_x6G_mainBack:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:1px}'
   + '.pI_x6G_mainHeaderTitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary)}'
@@ -398,7 +397,7 @@ const BUNDLE_PAIRS = [
   ],
   [
     'function MainPanel({usePanelInfo,renderSlot}){const panelId=usePanelInfo(info=>info.activePanelId);return(0,react_jsx_runtime.jsx)(`div`,{className:AppFrame_module_css_default.mainPanel,"data-global-panel":panelId!==null||void 0,children:renderSlot(`main`,{},{entryKey:panelId??`conversation`})})}',
-    'function MainPanel({usePanelInfo,usePanelTitles,renderSlot,onBack,backLabel}){/* ' + MARK + ' */const panelId=usePanelInfo(info=>info.activePanelId);const title=usePanelTitles(titles=>panelId===null?void 0:titles[panelId]);return(0,react_jsx_runtime.jsxs)(`div`,{className:AppFrame_module_css_default.mainPanel,"data-global-panel":panelId!==null||void 0,children:[panelId!==null&&(0,react_jsx_runtime.jsxs)(`div`,{className:AppFrame_module_css_default.mainHeader,"data-main-header":true,children:[(0,react_jsx_runtime.jsxs)(`button`,{type:`button`,className:AppFrame_module_css_default.mainBack,onClick:onBack,"aria-label":backLabel(),children:[(0,react_jsx_runtime.jsx)(`svg`,{width:14,height:14,viewBox:`0 0 24 24`,fill:`none`,"aria-hidden":`true`,children:(0,react_jsx_runtime.jsx)(`path`,{d:`M15 5l-7 7 7 7`,stroke:`currentColor`,strokeWidth:1.8,strokeLinecap:`round`,strokeLinejoin:`round`})}),backLabel()]}),title===void 0?null:(0,react_jsx_runtime.jsx)(`span`,{className:AppFrame_module_css_default.mainHeaderTitle,children:title}),(0,react_jsx_runtime.jsx)(`span`,{className:AppFrame_module_css_default.mainHeaderActions,children:renderSlot(`main.header`,{},{entryKey:panelId})})]}),(0,react_jsx_runtime.jsx)(`div`,{className:AppFrame_module_css_default.mainBody,"data-main-body":true,children:renderSlot(`main`,{},{entryKey:panelId??`conversation`})})]})}',
+    'function MainPanel({usePanelInfo,usePanelTitles,renderSlot,onBack,backLabel}){/* ' + MARK + ' */const panelId=usePanelInfo(info=>info.activePanelId);const title=usePanelTitles(titles=>panelId===null?void 0:titles[panelId]);return(0,react_jsx_runtime.jsxs)(`div`,{className:AppFrame_module_css_default.mainPanel,"data-global-panel":panelId!==null||void 0,children:[panelId!==null&&(0,react_jsx_runtime.jsxs)(`div`,{className:AppFrame_module_css_default.mainHeader,"data-main-header":true,children:[(0,react_jsx_runtime.jsxs)(`button`,{type:`button`,className:AppFrame_module_css_default.mainBack,onClick:onBack,"aria-label":backLabel(),title:backLabel(),children:(0,react_jsx_runtime.jsx)(`svg`,{width:15,height:15,viewBox:`0 0 24 24`,fill:`none`,"aria-hidden":`true`,children:(0,react_jsx_runtime.jsx)(`path`,{d:`M15 5l-7 7 7 7`,stroke:`currentColor`,strokeWidth:1.8,strokeLinecap:`round`,strokeLinejoin:`round`})})}),title===void 0?null:(0,react_jsx_runtime.jsx)(`span`,{className:AppFrame_module_css_default.mainHeaderTitle,children:title}),(0,react_jsx_runtime.jsx)(`span`,{className:AppFrame_module_css_default.mainHeaderActions,children:renderSlot(`main.header`,{},{entryKey:panelId})})]}),(0,react_jsx_runtime.jsx)(`div`,{className:AppFrame_module_css_default.mainBody,"data-main-body":true,children:renderSlot(`main`,{},{entryKey:panelId??`conversation`})})]})}',
   ],
   [
     'function AppFrame({useStore,useSessions,usePanelInfo,useFoldedLandscape,useSidebarOccupied,actions,renderSlot,t}){',

@@ -114,7 +114,7 @@ profile 配置回退用备份目录里的 `profile-*.yml`。
 | `permission-menu` | 权限菜单定位（`display:contents` 让 `anchor()` 失效） | `{{scriptsDir}}/patch-permission-menu.mjs` |
 | `deepseek-sse-drain` | `dsh-llm-deepseek` 在 `message_stop` 后先读完 SSE 再断开，避免网关把已完成的请求记成 `client disconnected` FAILED | `{{scriptsDir}}/apply-deepseek-sse-drain.mjs` |
 | `sidebar-panel-pins` | 左侧栏「图钉」取消固定后刷新即恢复；改为存 `localStorage` 的 `dsh.sidebar.unpinnedPanels` | `{{scriptsDir}}/patch-sidebar-pins.mjs` |
-| `main-panel-header` | `dsh-client-ui-layout`：每个非会话主面板顶部加一条壳子级标题行（含「返回会话」按钮 `selectPanel(null)`、侧栏标签标题），并声明 `main.header` keyed 槽供面板追加操作 | `{{scriptsDir}}/patch-main-header.mjs` |
+| `main-panel-header` | `dsh-client-ui-layout`：每个非会话主面板顶部加一条壳子级标题行（含左箭头图标按钮，点击 `selectPanel(null)` 返回会话，`aria-label`/`title` 为本地化「返回会话」；标题取侧栏标签），并声明 `main.header` keyed 槽供面板追加操作 | `{{scriptsDir}}/patch-main-header.mjs` |
 
 以后若还有其他包内本地修改，在 `PATCHES` 里加一条：`package`（`@deepseek-ai/<name>`）、
 `files`（该包内承载标记的文件）、`marker`（探测在场与否的文本）、`script`（幂等补丁脚本），

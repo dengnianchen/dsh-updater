@@ -107,13 +107,14 @@ profile 配置回退用备份目录里的 `profile-*.yml`。
 
 ## 已知补丁清单
 
-`upgrade.mjs` 里的 `PATCHES` 常量维护需要重打的补丁。目前有三项：
+`upgrade.mjs` 里的 `PATCHES` 常量维护需要重打的补丁。目前有四项：
 
 | id | 内容 | 脚本（随插件打包） |
 |---|---|---|
 | `permission-menu` | 权限菜单定位（`display:contents` 让 `anchor()` 失效） | `{{scriptsDir}}/patch-permission-menu.mjs` |
 | `deepseek-sse-drain` | `dsh-llm-deepseek` 在 `message_stop` 后先读完 SSE 再断开，避免网关把已完成的请求记成 `client disconnected` FAILED | `{{scriptsDir}}/apply-deepseek-sse-drain.mjs` |
 | `sidebar-panel-pins` | 左侧栏「图钉」取消固定后刷新即恢复；改为存 `localStorage` 的 `dsh.sidebar.unpinnedPanels` | `{{scriptsDir}}/patch-sidebar-pins.mjs` |
+| `main-panel-header` | `dsh-client-ui-layout`：每个非会话主面板顶部加一条壳子级标题行（含「返回会话」按钮 `selectPanel(null)`、侧栏标签标题），并声明 `main.header` keyed 槽供面板追加操作 | `{{scriptsDir}}/patch-main-header.mjs` |
 
 以后若还有其他包内本地修改，在 `PATCHES` 里加一条：`package`（`@deepseek-ai/<name>`）、
 `files`（该包内承载标记的文件）、`marker`（探测在场与否的文本）、`script`（幂等补丁脚本），

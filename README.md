@@ -22,13 +22,13 @@
 DSH 插件页 → **添加插件**，填入：
 
 ```
-github:dengnianchen/dsh-updater#v0.1.6
+github:dengnianchen/dsh-updater#v0.1.7
 ```
 
 或者让 Agent 用 `plugin_manager`：
 
 ```text
-plugin_manager action=install_bundle target=github:dengnianchen/dsh-updater#v0.1.6
+plugin_manager action=install_bundle target=github:dengnianchen/dsh-updater#v0.1.7
 ```
 
 装完刷新页面（F5）。插件页在「设置 → 通用」最底部、当前版本号的下方。
@@ -82,6 +82,8 @@ Alpha。在 `0.2.2-rc.1` 和 `0.2.2-rc.5` 上验证过：检测、通道切换�
 
 ## 变更
 
+- `0.1.7` — 主面板标题行的返回按钮改为纯图标（左箭头，28×28），不再显示「返回会话」文字；`aria-label`/`title` 仍提供本地化的「返回会话」无障碍文案。
+
 - `0.1.6` — 新增 `patch-main-header.mjs`：给所有主面板（含官方「插件」「自动化任务」）顶部加壳子级标题行与「返回会话」按钮，面板内容不再重复消耗顶部安全留白；同时声明 `main.header` keyed 槽（键=主面板 id）供插件在标题行追加操作。`upgrade.mjs` 的 `PATCHES` 与 `dsh-upgrade` 技能已登记。
 
 - `0.1.5` — 把 `dsh-upgrade` / `dsh-patch-permission-menu` 技能与补丁脚本并入插件包（`assets/`），由 skills 服务注册为 bundled skill；`upgrade.mjs` 的补丁脚本路径改为相对插件自身定位。
@@ -99,7 +101,7 @@ Alpha。在 `0.2.2-rc.1` 和 `0.2.2-rc.5` 上验证过：检测、通道切换�
 dsh plugin --profile web add link:~/projects/dsh-plugins-dev/dsh-updater
 
 # 发版：打 tag 后按 tag 安装
-git tag v0.1.6 && git push origin v0.1.6
+git tag v0.1.7 && git push origin v0.1.7
 ```
 
 ## License

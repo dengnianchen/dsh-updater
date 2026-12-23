@@ -1,6 +1,6 @@
 {
   "name": "@dyapple/dsh-updater",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "type": "module",
   "description": "Check for and apply DeepSeek Harness updates from Settings → General, shipping the dsh-upgrade skill and its local patch scripts.",
   "keywords": [
@@ -31,7 +31,10 @@
     },
     "client": {
       "platform": "web",
-      "immediately": true
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-primitives"
+      ]
     }
   },
   "repository": {

@@ -22,13 +22,13 @@
 DSH 插件页 → **添加插件**，填入：
 
 ```
-github:dengnianchen/dsh-updater#v0.1.7
+github:dengnianchen/dsh-updater#v0.1.8
 ```
 
 或者让 Agent 用 `plugin_manager`：
 
 ```text
-plugin_manager action=install_bundle target=github:dengnianchen/dsh-updater#v0.1.7
+plugin_manager action=install_bundle target=github:dengnianchen/dsh-updater#v0.1.8
 ```
 
 装完刷新页面（F5）。插件页在「设置 → 通用」最底部、当前版本号的下方。
@@ -42,8 +42,10 @@ plugin_manager action=install_bundle target=github:dengnianchen/dsh-updater#v0.1
 
 点更新后会有两种结果：
 
-- **自动开好了会话**——新会话已经带着升级指令开始跑，标题形如 `DeepSeek Harness 升级 rc 0.2.2-rc.5 · 12-02 08:53`。切过去看它的预检结论。
+- **自动开好了会话**——设置面板自动关闭并切到新会话，新会话已经带着升级指令开始跑，标题形如 `DeepSeek Harness 升级 rc 0.2.2-rc.5 · 12-02 08:53`。看它的预检结论。
 - **没能自动开**——面板会显示一段提示词和「复制」按钮。手动新建一个会话粘贴进去即可，指令内容是一样的。
+
+升级会话会在标题（或目录名）为 `test` 的工作区下发起；没有这个工作区时回退到工作区列表第一项。新会话的 cwd 与 Workspace 归属都取自该工作区，所以它会出现在 `test` 的会话列表里。
 
 第二种是刻意的降级路径：会话创建 API 在版本之间不稳定，与其在恰好要升级的时候因为一次 API 变化而完全帮不上忙，不如退回「把该做的事告诉人」。
 
@@ -58,7 +60,9 @@ plugin_manager action=install_bundle target=github:dengnianchen/dsh-updater#v0.1
 | Host 半 | 两条同源 HTTP 路由：`GET /api/dsh-updater/status`、`POST /api/dsh-updater/start` |
 | Client 半 | 注册 `settings.general.item`，`order: 101`（紧跟 `current-version` 的 100） |
 | 版本探测 | 从 `process.argv[1]` 推导**当前运行**的 DSH 包根，再解析符号链接；失败才回退 `which dsh` |
-| 开会话 | 借 `ctx.schedule` 建一个 `target.kind:'new'` 的一次性任务并立即 `run()`，用完删除 |
+| 开会话 | 借 `ctx.schedule` 建一个 `target.kind:'new_once'` 的一次性任务并立即 `run()`，用完删除；`run()` 返回的 `target.sessionId` 就是新会话 id |
+| 工作区 | 在 `workspaceRegistry.list()` 里优先选标题/目录名为 `test` 的工作区，找不到时取第一项 |
+| 跳转 | 成功后用 primitives 的 `closeTopModal(document)` 关闭设置，再调 `uiWorkspace.openSession(sessionId)` 切到会话 |
 
 ### 几个不显然的地方
 
@@ -82,6 +86,8 @@ Alpha。在 `0.2.2-rc.1` 和 `0.2.2-rc.5` 上验证过：检测、通道切换�
 
 ## 变更
 
+- `0.1.8` — 点击更新成功后自动关闭设置面板并切到新建的升级会话；升级会话改在 `test` 工作区发起（原来取工作区列表第一项，总是 agent_centric），会话返回 `sessionId` 供客户端跳转。
+
 - `0.1.7` — 主面板标题行的返回按钮改为纯图标（左箭头，28×28），不再显示「返回会话」文字；`aria-label`/`title` 仍提供本地化的「返回会话」无障碍文案。
 
 - `0.1.6` — 新增 `patch-main-header.mjs`：给所有主面板（含官方「插件」「自动化任务」）顶部加壳子级标题行与「返回会话」按钮，面板内容不再重复消耗顶部安全留白；同时声明 `main.header` keyed 槽（键=主面板 id）供插件在标题行追加操作。`upgrade.mjs` 的 `PATCHES` 与 `dsh-upgrade` 技能已登记。
@@ -101,7 +107,7 @@ Alpha。在 `0.2.2-rc.1` 和 `0.2.2-rc.5` 上验证过：检测、通道切换�
 dsh plugin --profile web add link:~/projects/dsh-plugins-dev/dsh-updater
 
 # 发版：打 tag 后按 tag 安装
-git tag v0.1.7 && git push origin v0.1.7
+git tag v0.1.8 && git push origin v0.1.8
 ```
 
 ## License

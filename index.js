@@ -19,7 +19,7 @@
  */
 import { execFile } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { realpathSync as realpathNative } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
@@ -309,8 +309,9 @@ export function apply(ctx) {
   }
 
   /**
-   * The workspace the upgrade session belongs to. The registry's first entry is
-   * what the UI presents as the default; `undefined` leaves the caller to fall
+   * The workspace the upgrade session belongs to. Prefer the workspace titled
+   * `test` (or whose directory is named `test`), then fall back to the
+   * registry's first entry as before. `undefined` leaves the caller to fall
    * back to a cwd.
    */
   const pickWorkspace = () => {
@@ -318,7 +319,12 @@ export function apply(ctx) {
     if (registry === undefined || typeof registry.list !== 'function') return undefined
     try {
       const all = registry.list()
-      return Array.isArray(all) && all.length > 0 ? all[0] : undefined
+      if (!Array.isArray(all) || all.length === 0) return undefined
+      const byName = (workspace) => {
+        if (workspace?.title === 'test') return true
+        return typeof workspace?.path === 'string' && basename(workspace.path) === 'test'
+      }
+      return all.find(byName) ?? all[0]
     } catch { return undefined }
   }
 
@@ -435,12 +441,20 @@ export function apply(ctx) {
         /* One hour out: far enough that the timer cannot fire on its own before
            `run` executes, near enough to stay a valid future occurrence. */
         timing: { kind: 'after', after_seconds: 3600 },
-        target: { kind: 'new', create: { cwd } },
+        /* `new_once` reserves the Session id at create time, and after `run`
+           the returned target has become `{ kind: 'session', sessionId }`.
+           That is how the panel knows which Session to switch to. */
+        target: { kind: 'new_once', create: { cwd } },
       })
       if (created === undefined || created.id === undefined) {
         return jsonResponse(200, { ok: false, reason: 'the schedule service returned no task', prompt })
       }
-      await schedule.run({ id: created.id })
+      const ran = await schedule.run({ id: created.id })
+      const sessionId = ran?.target?.kind === 'session'
+        ? ran.target.sessionId
+        : created.target?.kind === 'new_once'
+          ? created.target.sessionId
+          : undefined
       /* Best-effort cleanup: the delivery is already queued, so a failed delete
          leaves a spent one-shot task behind rather than losing the upgrade.
          `run` bumps `updatedAt`, so the create-time revision no longer matches;
@@ -452,7 +466,15 @@ export function apply(ctx) {
       } catch (error) {
         cleanup = `not deleted: ${String(error?.message ?? error).slice(0, 160)}`
       }
-      return jsonResponse(200, { ok: true, taskId: created.id, target, cleanup, prompt })
+      return jsonResponse(200, {
+        ok: true,
+        taskId: created.id,
+        ...(sessionId === undefined ? {} : { sessionId }),
+        workspace: workspace?.title ?? null,
+        target,
+        cleanup,
+        prompt,
+      })
     } catch (error) {
       return jsonResponse(200, {
         ok: false,

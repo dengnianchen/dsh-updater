@@ -21,6 +21,10 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const h = React.createElement
+    /* The dialog manager exposes the same dismissal the Settings panel uses
+       for Escape, so opening the upgrade session can put the settings away. */
+    let closeTopModal
+    try { closeTopModal = require('@deepseek-ai/dsh-client-ui-primitives').closeTopModal } catch { closeTopModal = undefined }
 
     const NS = 'dsh-updater'
     const STATUS_ROUTE = '/api/dsh-updater/status'
@@ -137,7 +141,7 @@ window.__ModuleLoader__.load({
       },
     }
 
-    function UpdaterRow({ t }) {
+    function UpdaterRow({ t, onStarted }) {
       const [state, setState] = React.useState({ phase: 'checking' })
       const [channel, setChannel] = React.useState('rc')
       const [busy, setBusy] = React.useState(false)
@@ -183,6 +187,9 @@ window.__ModuleLoader__.load({
             setFallback({ reason: body?.reason ?? `HTTP ${res.status}`, prompt: body?.prompt ?? null })
           } else {
             setFallback(null)
+            if (typeof onStarted === 'function') {
+              try { onStarted(body) } catch { /* navigation is best-effort; the Host session exists */ }
+            }
           }
         } catch (error) {
           setFallback({ reason: String(error?.message ?? error), prompt: null })
@@ -268,13 +275,27 @@ window.__ModuleLoader__.load({
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-updater: dictionaries')
         const t = ctx.locale.bind(NS)
+        const revealUpgradeSession = (body) => {
+          try {
+            if (typeof closeTopModal === 'function') closeTopModal(window.document)
+          } catch { /* a foreign modal layer changed; still try to navigate */ }
+          try {
+            const uiWorkspace = ctx.get('uiWorkspace')
+            if (typeof body?.sessionId === 'string' && uiWorkspace !== undefined
+              && typeof uiWorkspace.openSession === 'function') {
+              uiWorkspace.openSession(body.sessionId)
+            }
+          } catch (error) {
+            console.warn('[dsh-updater] could not open the upgrade session:', error)
+          }
+        }
         ctx.slots.inject('settings.general.item', () => ctx.slots.register({
           name: 'settings.general.item',
           id: 'dsh-updater',
           order: ROW_ORDER,
           locale: NS,
           label: () => t('title'),
-        }, ({ t: rowT }) => h(UpdaterRow, { t: rowT ?? t })))
+        }, ({ t: rowT }) => h(UpdaterRow, { t: rowT ?? t, onStarted: revealUpgradeSession })))
       },
     }
   },

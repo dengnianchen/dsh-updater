@@ -322,7 +322,16 @@ export function apply(ctx) {
       if (!Array.isArray(all) || all.length === 0) return undefined
       const byName = (workspace) => {
         if (workspace?.title === 'test') return true
-        return typeof workspace?.path === 'string' && basename(workspace.path) === 'test'
+        // DSH 0.4 removed Workspace.path; resolve the directory through the
+        // workspace's default environment, keeping the old field as fallback.
+        let directory = workspace?.path
+        if (typeof directory !== 'string' || directory === '') {
+          const environmentId = workspace?.defaultEnvironmentId
+          if (environmentId !== undefined) {
+            try { directory = registry.environments?.mainDirectory?.(environmentId) } catch {}
+          }
+        }
+        return typeof directory === 'string' && basename(directory) === 'test'
       }
       return all.find(byName) ?? all[0]
     } catch { return undefined }

@@ -22,13 +22,13 @@
 DSH 插件页 → **添加插件**，填入：
 
 ```
-github:dengnianchen/dsh-updater#v0.1.9
+github:dengnianchen/dsh-updater#v0.1.10
 ```
 
 或者让 Agent 用 `plugin_manager`：
 
 ```text
-plugin_manager action=install_bundle target=github:dengnianchen/dsh-updater#v0.1.9
+plugin_manager action=install_bundle target=github:dengnianchen/dsh-updater#v0.1.10
 ```
 
 装完刷新页面（F5）。插件页在「设置 → 通用」最底部、当前版本号的下方。
@@ -85,6 +85,8 @@ Alpha。在 `0.2.2-rc.1` 和 `0.2.2-rc.5` 上验证过：检测、通道切换�
 **已知限制**：`0.2.1` 上自动开会话会失败并走降级路径（那版的会话创建 API 不同）。降级路径本身可用。
 
 ## 变更
+
+- `0.1.10` — 适配 DSH 0.4：工作区标题匹配继续按标题 `test`，目录名兜底改用默认环境主目录（`Workspace.path` 已移除），并保留旧版 `path` 回落。
 
 - `0.1.9` — 修复在 DSH 0.3.0-rc.5 上 `dsh-upgrade` / `dsh-patch-permission-menu` 内置技能没有注册的问题（改用 `ctx.inject(['skills'])` 等待 skills 服务就绪）；一次性调度任务清理时不再向新建会话注入「定时任务已删除」通知。
 

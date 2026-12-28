@@ -22,13 +22,13 @@
 DSH 插件页 → **添加插件**，填入：
 
 ```
-github:dengnianchen/dsh-updater#v0.1.8
+github:dengnianchen/dsh-updater#v0.1.9
 ```
 
 或者让 Agent 用 `plugin_manager`：
 
 ```text
-plugin_manager action=install_bundle target=github:dengnianchen/dsh-updater#v0.1.8
+plugin_manager action=install_bundle target=github:dengnianchen/dsh-updater#v0.1.9
 ```
 
 装完刷新页面（F5）。插件页在「设置 → 通用」最底部、当前版本号的下方。
@@ -86,6 +86,8 @@ Alpha。在 `0.2.2-rc.1` 和 `0.2.2-rc.5` 上验证过：检测、通道切换�
 
 ## 变更
 
+- `0.1.9` — 修复在 DSH 0.3.0-rc.5 上 `dsh-upgrade` / `dsh-patch-permission-menu` 内置技能没有注册的问题（改用 `ctx.inject(['skills'])` 等待 skills 服务就绪）；一次性调度任务清理时不再向新建会话注入「定时任务已删除」通知。
+
 - `0.1.8` — 点击更新成功后自动关闭设置面板并切到新建的升级会话；升级会话改在 `test` 工作区发起（原来取工作区列表第一项，总是 agent_centric），会话返回 `sessionId` 供客户端跳转。
 
 - `0.1.7` — 主面板标题行的返回按钮改为纯图标（左箭头，28×28），不再显示「返回会话」文字；`aria-label`/`title` 仍提供本地化的「返回会话」无障碍文案。
@@ -107,7 +109,7 @@ Alpha。在 `0.2.2-rc.1` 和 `0.2.2-rc.5` 上验证过：检测、通道切换�
 dsh plugin --profile web add link:~/projects/dsh-plugins-dev/dsh-updater
 
 # 发版：打 tag 后按 tag 安装
-git tag v0.1.8 && git push origin v0.1.8
+git tag v0.1.9 && git push origin v0.1.9
 ```
 
 ## License

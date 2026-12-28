@@ -218,11 +218,6 @@ function parseSkillMarkdown(raw) {
  * load, and `{{scriptsDir}}` resolves to the installed plugin's scripts dir.
  */
 function registerSkills(ctx) {
-  const skills = ctx.get('skills')
-  if (skills === undefined) {
-    ctx.logger?.info?.('dsh-updater: 未挂载 skills 服务，跳过内置技能注册')
-    return
-  }
   const providerName = 'dsh-updater'
   const resourceBase = { kind: 'directory', path: fileURLToPath(new URL('./assets/', import.meta.url)) }
   const scriptsDir = fileURLToPath(new URL('./assets/scripts', import.meta.url))
@@ -239,31 +234,36 @@ function registerSkills(ctx) {
       content: body.replaceAll('{{scriptsDir}}', scriptsDir),
     }
   }
-  ctx.effect(() => skills.registerProvider(() => ({
-    name: providerName,
-    list: async () => {
-      const out = []
-      for (const def of SKILL_DEFS) {
-        const { name, description } = await readSkill(def)
-        out.push({
-          name,
-          description,
-          invocation,
-          source: 'bundled',
-          provider: providerName,
-          resourceBase,
-          rank: 600,
-          locator: def.url,
-        })
-      }
-      return out
-    },
-    get: async (candidate) => {
-      const def = SKILL_DEFS.find(entry => entry.name === candidate.name)
-      if (def === undefined) return undefined
-      return readSkill(def)
-    },
-  })), 'dsh-updater: bundled skills')
+  /* Wait for the skills service instead of reading it once during apply:
+     newer hosts can activate the registry after this plugin's row. */
+  ctx.inject(['skills'], (skillCtx) => {
+    const skills = skillCtx.skills
+    skillCtx.effect(() => skills.registerProvider(() => ({
+      name: providerName,
+      list: async () => {
+        const out = []
+        for (const def of SKILL_DEFS) {
+          const { name, description } = await readSkill(def)
+          out.push({
+            name,
+            description,
+            invocation,
+            source: 'bundled',
+            provider: providerName,
+            resourceBase,
+            rank: 600,
+            locator: def.url,
+          })
+        }
+        return out
+      },
+      get: async (candidate) => {
+        const def = SKILL_DEFS.find(entry => entry.name === candidate.name)
+        if (def === undefined) return undefined
+        return readSkill(def)
+      },
+    })), 'dsh-updater: bundled skills')
+  })
 }
 
 export function apply(ctx) {
@@ -461,7 +461,10 @@ export function apply(ctx) {
          omitting `expectedUpdatedAt` is what makes the delete land. */
       let cleanup = 'deleted'
       try {
-        const removed = await schedule.edit({ id: created.id, action: 'delete' })
+        /* Passing the new Session as the acting Session suppresses the
+           `schedule/changed` ("task deleted") user notice that would otherwise
+           be injected into the upgrade Session right after its prompt. */
+        const removed = await schedule.edit({ id: created.id, action: 'delete' }, sessionId)
         if (removed !== undefined && removed.code !== undefined) cleanup = `not deleted: ${removed.code}`
       } catch (error) {
         cleanup = `not deleted: ${String(error?.message ?? error).slice(0, 160)}`

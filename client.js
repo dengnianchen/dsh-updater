@@ -1,8 +1,7 @@
 /**
  * dsh-updater — Client half.
  *
- * One Settings → General row directly under the current-version line
- * (`current-version` registers at order 100; this row takes 101). It
+ * One settings block on this plugin's own Plugins detail page. It
  *   - checks for a newer release when the row first mounts,
  *   - offers a channel choice (rc / alpha) with the resolved target version,
  *   - on update, asks the Host to open a session seeded with the upgrade prompt.
@@ -27,9 +26,10 @@ window.__ModuleLoader__.load({
     try { closeTopModal = require('@deepseek-ai/dsh-client-ui-primitives').closeTopModal } catch { closeTopModal = undefined }
 
     const NS = 'dsh-updater'
+    const PACKAGE_NAME = '@dyapple/dsh-updater'
     const STATUS_ROUTE = '/api/dsh-updater/status'
     const START_ROUTE = '/api/dsh-updater/start'
-    /** Sits directly after `current-version` (order 100). */
+    /** Order inside the bundle's `plugins.bundle.settings` slot. */
     const ROW_ORDER = 101
 
     const zh = {
@@ -289,13 +289,17 @@ window.__ModuleLoader__.load({
             console.warn('[dsh-updater] could not open the upgrade session:', error)
           }
         }
-        ctx.slots.inject('settings.general.item', () => ctx.slots.register({
-          name: 'settings.general.item',
+        ctx.slots.inject('plugins.bundle.settings', () => ctx.slots.register({
+          name: 'plugins.bundle.settings',
           id: 'dsh-updater',
           order: ROW_ORDER,
           locale: NS,
-          label: () => t('title'),
-        }, ({ t: rowT }) => h(UpdaterRow, { t: rowT ?? t, onStarted: revealUpgradeSession })))
+          inject: () => ({ onStarted: revealUpgradeSession }),
+        }, ({ t: rowT, onStarted, subject }) => {
+          const own = subject !== null && typeof subject === 'object' && subject.kind === 'bundle' &&
+            subject.pkg !== null && typeof subject.pkg === 'object' && subject.pkg.name === PACKAGE_NAME
+          return own ? h(UpdaterRow, { t: rowT ?? t, onStarted }) : null
+        }))
       },
     }
   },

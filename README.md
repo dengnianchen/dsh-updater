@@ -1,6 +1,6 @@
 # DSH 更新 · @dyapple/dsh-updater
 
-在「插件 → DSH 更新 → 设置」的版本号下面多一个**检查更新**入口：打开设置面板时自动查询 npm 上的最新版本，有新版就给一个更新按钮，点它在一个新会话里通过 `dsh-upgrade` 技能完成升级。
+在「设置 → 通用」的版本号下面多一个**检查更新**入口：打开设置面板时自动查询 npm 上的最新版本，有新版就给一个更新按钮，点它在一个新会话里通过 `dsh-upgrade` 技能完成升级。
 
 > A DeepSeek Harness plugin that adds a **check for updates** row under the version line in Settings → General. It reports state only; the upgrade runs in a new session through the `dsh-upgrade` skill.
 
@@ -17,27 +17,25 @@
 
 这个技能（`dsh-upgrade`）以及它的四个本地补丁脚本（权限菜单定位、DeepSeek SSE drain、左侧栏图钉持久化、主面板标题行）**随插件一起打包**在 `assets/` 下，安装插件后由 skills 服务自动注册，任何工作区都能加载 `dsh-upgrade`，不再依赖某个工作区的 `.dsh/skills` 目录。
 
-> DSH 0.4 起检查更新入口迁移到插件面板：打开「插件 → DSH 更新 → 设置」。要求 DSH `>=0.4.0-rc.1 <0.5.0-0`。
-
 ## 安装
 
 DSH 插件页 → **添加插件**，填入：
 
 ```
-github:dengnianchen/dsh-updater#v0.1.11
+github:dengnianchen/dsh-updater#v0.1.12
 ```
 
 或者让 Agent 用 `plugin_manager`：
 
 ```text
-plugin_manager action=install_bundle target=github:dengnianchen/dsh-updater#v0.1.11
+plugin_manager action=install_bundle target=github:dengnianchen/dsh-updater#v0.1.12
 ```
 
-装完刷新页面（F5）。插件页在「插件 → DSH 更新 → 设置」最底部、当前版本号的下方。
+装完刷新页面（F5）。插件页在「设置 → 通用」最底部、当前版本号的下方。
 
 ## 用法
 
-1. 打开「插件 → DSH 更新 → 设置」，滚到最底部
+1. 打开「设置 → 通用」，滚到最底部
 2. 面板会自动检查一次版本（结果缓存 10 分钟）
 3. 选通道：**正式版 (rc)** 或 **预发布（含 rc）**，下拉框里会直接显示各通道的版本号
 4. 有新版时「更新」可用，点它
@@ -60,7 +58,7 @@ plugin_manager action=install_bundle target=github:dengnianchen/dsh-updater#v0.1
 | 部分 | 做法 |
 |---|---|
 | Host 半 | 两条同源 HTTP 路由：`GET /api/dsh-updater/status`、`POST /api/dsh-updater/start` |
-| Client 半 | 注册 `settings.general.item`，`order: 101`（紧跟 `current-version` 的 100） |
+| Client 半 | 注册 `settings.general.group.updates.item`，`order: 102`（紧跟 `current-version` 的 101，位于“版本与更新”分组最下面） |
 | 版本探测 | 从 `process.argv[1]` 推导**当前运行**的 DSH 包根，再解析符号链接；失败才回退 `which dsh` |
 | 开会话 | 借 `ctx.schedule` 建一个 `target.kind:'new_once'` 的一次性任务并立即 `run()`，用完删除；`run()` 返回的 `target.sessionId` 就是新会话 id |
 | 工作区 | 在 `workspaceRegistry.list()` 里优先选标题/目录名为 `test` 的工作区，找不到时取第一项 |
@@ -87,6 +85,8 @@ Alpha。在 `0.2.2-rc.1` 和 `0.2.2-rc.5` 上验证过：检测、通道切换�
 **已知限制**：`0.2.1` 上自动开会话会失败并走降级路径（那版的会话创建 API 不同）。降级路径本身可用。
 
 ## 变更
+
+- `0.1.12` — 检查更新入口放回「设置 → 通用」页签最底部：“版本与更新”分组当前版本号下方（`settings.general.group.updates.item`，order 102），移除插件面板设置块；恢复原有安装兼容范围。
 
 - `0.1.11` — 检查更新入口从「设置 → 通用」迁移到插件面板「DSH 更新 → 设置」页签（`plugins.bundle.settings`，移除 `settings.general.item`）；声明 DSH `>=0.4.0-rc.1`。
 

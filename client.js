@@ -1,7 +1,9 @@
 /**
  * dsh-updater — Client half.
  *
- * One settings block on this plugin's own Plugins detail page. It
+ * One Settings → General → "Version and updates" row directly under the
+ * current-version line (`current-version` registers at order 101; this row
+ * takes 102). It
  *   - checks for a newer release when the row first mounts,
  *   - offers a channel choice (rc / alpha) with the resolved target version,
  *   - on update, asks the Host to open a session seeded with the upgrade prompt.
@@ -26,11 +28,10 @@ window.__ModuleLoader__.load({
     try { closeTopModal = require('@deepseek-ai/dsh-client-ui-primitives').closeTopModal } catch { closeTopModal = undefined }
 
     const NS = 'dsh-updater'
-    const PACKAGE_NAME = '@dyapple/dsh-updater'
     const STATUS_ROUTE = '/api/dsh-updater/status'
     const START_ROUTE = '/api/dsh-updater/start'
-    /** Order inside the bundle's `plugins.bundle.settings` slot. */
-    const ROW_ORDER = 101
+    /** Sits directly after `current-version` (order 101) in the last group. */
+    const ROW_ORDER = 102
 
     const zh = {
       title: '检查更新',
@@ -289,17 +290,12 @@ window.__ModuleLoader__.load({
             console.warn('[dsh-updater] could not open the upgrade session:', error)
           }
         }
-        ctx.slots.inject('plugins.bundle.settings', () => ctx.slots.register({
-          name: 'plugins.bundle.settings',
+        ctx.slots.inject('settings.general.group.updates.item', () => ctx.slots.register({
+          name: 'settings.general.group.updates.item',
           id: 'dsh-updater',
           order: ROW_ORDER,
           locale: NS,
-          inject: () => ({ onStarted: revealUpgradeSession }),
-        }, ({ t: rowT, onStarted, subject }) => {
-          const own = subject !== null && typeof subject === 'object' && subject.kind === 'bundle' &&
-            subject.pkg !== null && typeof subject.pkg === 'object' && subject.pkg.name === PACKAGE_NAME
-          return own ? h(UpdaterRow, { t: rowT ?? t, onStarted }) : null
-        }))
+        }, ({ t: rowT }) => h(UpdaterRow, { t: rowT ?? t, onStarted: revealUpgradeSession })))
       },
     }
   },
